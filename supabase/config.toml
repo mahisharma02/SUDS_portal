@@ -1,11 +1,7 @@
-
-[functions.debug-auth]
-enabled = true
+# The handler validates the bearer token using Auth and checks app_metadata.
+[functions.approve-driver]
 verify_jwt = false
-import_map = "./functions/debug-auth/deno.json"
-# Uncomment to specify a custom file path to the entrypoint.
-# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
-entrypoint = "./functions/debug-auth/index.ts"
-# Specifies static files to be bundled with the function. Supports glob patterns.
-# For example, if you want to serve static HTML pages in your function:
-# static_files = [ "./functions/debug-auth/*.html" ]
+
+# Do not deploy this retired debug endpoint; remove the old live deployment.
+[functions.debug-auth]
+enabled = false

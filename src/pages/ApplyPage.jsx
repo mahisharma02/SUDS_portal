@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase/client'
-import { Upload, Check, Loader2, User, FileText, Shield, CheckCircle2, ChevronRight, ChevronLeft } from 'lucide-react'
+import { Upload, Check, Loader2, Shield, CheckCircle2, ChevronRight, ChevronLeft } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 
 function Stepper({ current, steps }) {
@@ -54,14 +54,15 @@ function UploadField({ label, required, file, onChange, accept = 'image/*,applic
 
 async function uploadFile(file, folder) {
   if (!file) return null
-  const ext = file.name.split('.').pop()
-  const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`
-  const { data, error } = await supabase.storage
+  const types = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }
+  const ext = types[file.type]
+  if (!ext || file.size > 5 * 1024 * 1024) throw new Error('Please upload a JPG, PNG, WebP or PDF up to 5 MB.')
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage
     .from('driver-documents')
     .upload(path, file, { cacheControl: '3600', upsert: false })
   if (error) throw error
-  const { data: urlData } = supabase.storage.from('driver-documents').getPublicUrl(path)
-  return urlData.publicUrl
+  return path
 }
 
 export function ApplyPage() {
@@ -112,8 +113,10 @@ export function ApplyPage() {
   const prev = () => setStep(s => s - 1)
 
   const handleSubmit = async () => {
+    if (submitting) return
     setSubmitting(true)
     try {
+      if (!supabase) throw new Error('Supabase is not configured.')
       // Upload documents
       const [photo_url, aadhaar_url, licence_url, police_verification_url, address_proof_url] = await Promise.all([
         uploadFile(files.photo, 'photos'),
@@ -129,6 +132,9 @@ export function ApplyPage() {
       const payload = {
         id: applicationId,
         ...form,
+        email: form.email.trim().toLowerCase(),
+        date_of_birth: form.date_of_birth || null,
+        licence_expiry: form.licence_expiry || null,
         vehicle_type: form.vehicle_type === 'Other' ? form.vehicle_type_other : form.vehicle_type,
         years_experience: Number(form.years_experience) || 0,
         photo_url, aadhaar_url, licence_url, police_verification_url, address_proof_url
@@ -139,7 +145,6 @@ export function ApplyPage() {
       const { error } = await supabase.from('driver_applications').insert(payload)
       
       if (error) {
-        console.error('Supabase Error:', error)
         throw error
       }
       
@@ -366,3 +371,4 @@ export function ApplyPage() {
     </div>
   )
 }
+

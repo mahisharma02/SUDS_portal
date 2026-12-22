@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase/client'
+import { isOfficer } from '../auth/officer'
 import { Mail, Lock, Loader2, Shield } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 
@@ -15,13 +16,21 @@ export function LoginPage({ onLogin }) {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const { data, error: authErr } = await supabase.auth.signInWithPassword({ email, password })
-    if (authErr) {
-      setError(t('login.error_invalid'))
-    } else {
+    try {
+      if (!supabase) throw new Error('Supabase is not configured.')
+      const { data, error: authErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (authErr) throw authErr
+      if (!isOfficer(data.user)) {
+        await supabase.auth.signOut({ scope: 'local' })
+        setError('This account is not authorized as an officer.')
+        return
+      }
       onLogin(data.user)
+    } catch {
+      setError(t('login.error_invalid'))
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
@@ -97,3 +106,4 @@ export function LoginPage({ onLogin }) {
     </div>
   )
 }
+

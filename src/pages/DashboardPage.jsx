@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase/client'
 import { useNavigate } from 'react-router-dom'
-import { FileText, Clock, CheckCircle2, XCircle, ArrowRight, TrendingUp, Users } from 'lucide-react'
+import { FileText, Clock, CheckCircle2, XCircle, ArrowRight, Users } from 'lucide-react'
 
 const fmt = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
@@ -11,25 +11,35 @@ export function DashboardPage() {
   const [recent, setRecent] = useState([])
   const [loading, setLoading] = useState(true)
   const [driverCount, setDriverCount] = useState(0)
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    let mounted = true
+    const count = status => {
+      let q = supabase.from('driver_applications').select('id', { count: 'exact', head: true })
+      return status ? q.eq('application_status', status) : q
+    }
     const fetchData = async () => {
-      const [{ data: apps }, { count: drivers }] = await Promise.all([
-        supabase.from('driver_applications').select('id, application_status, full_name, email, submitted_at').order('submitted_at', { ascending: false }).limit(100),
-        supabase.from('drivers').select('id', { count: 'exact', head: true })
-      ])
-      const all = apps ?? []
-      setStats({
-        total: all.length,
-        pending: all.filter(a => a.application_status === 'pending').length,
-        approved: all.filter(a => a.application_status === 'approved').length,
-        rejected: all.filter(a => a.application_status === 'rejected').length,
-      })
-      setRecent(all.slice(0, 8))
-      setDriverCount(drivers ?? 0)
-      setLoading(false)
+      try {
+        const [recent, total, pending, approved, rejected, drivers] = await Promise.all([
+          supabase.from('driver_applications').select('id, application_status, full_name, email, submitted_at').order('submitted_at', { ascending: false }).limit(8),
+          count(), count('pending'), count('approved'), count('rejected'),
+          supabase.from('drivers').select('id', { count: 'exact', head: true })
+        ])
+        if ([recent, total, pending, approved, rejected, drivers].some(r => r.error)) throw new Error('Unable to load dashboard')
+        if (!mounted) return
+        setStats({ total: total.count, pending: pending.count, approved: approved.count, rejected: rejected.count })
+        setRecent(recent.data ?? [])
+        setDriverCount(drivers.count ?? 0)
+        setError('')
+      } catch {
+        if (mounted) setError('Unable to load dashboard. Refresh to retry.')
+      } finally {
+        if (mounted) setLoading(false)
+      }
     }
     fetchData()
+    return () => { mounted = false }
   }, [])
 
   const statCards = [
@@ -46,6 +56,7 @@ export function DashboardPage() {
         <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 4 }}>Overview of service provider recruitment activity.</p>
       </div>
 
+      {error && <div role="alert" className="alert alert-error">{error}</div>}
       {/* Stats Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
         {statCards.map(({ label, value, icon: Icon, color, bg }) => (
@@ -54,7 +65,7 @@ export function DashboardPage() {
               <Icon size={22} color={color} />
             </div>
             <div>
-              <div className="stat-value">{loading ? '—' : value}</div>
+              <div className="stat-value">{loading || error ? '—' : value}</div>
               <div className="stat-label">{label}</div>
             </div>
           </div>
@@ -68,8 +79,8 @@ export function DashboardPage() {
             <Users size={24} />
           </div>
           <div>
-            <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{driverCount}</div>
-            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>Active Service Providers in the System</div>
+            <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{loading || error ? '—' : driverCount}</div>
+            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>Registered Service Providers in the System</div>
           </div>
         </div>
         <div style={{ fontSize: 12, opacity: 0.75 }}>Shared with Service Provider App →</div>
@@ -121,3 +132,4 @@ function StatusBadge({ status }) {
   const [cls, label] = map[status] ?? ['badge-pending', status]
   return <span className={`badge ${cls}`}>{label}</span>
 }
+

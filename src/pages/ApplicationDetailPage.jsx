@@ -41,35 +41,31 @@ function DocCard({ label, url }) {
       <div style={{ fontSize: 11, marginTop: 2 }}>Not uploaded</div>
     </div>
   )
+  const openDocument = async () => {
+    try {
+      // Support documents stored as legacy public URLs as well as new storage paths.
+      const marker = '/storage/v1/object/public/driver-documents/'
+      const path = url.includes(marker) ? decodeURIComponent(url.split(marker)[1].split('?')[0]) : url
+      if (!/^(photos|aadhaar|licences|police|address)\/[A-Za-z0-9_.-]+$/.test(path)) throw new Error('Invalid document path')
+      const { data, error } = await supabase.storage.from('driver-documents').createSignedUrl(path, 60)
+      if (error || !data?.signedUrl) throw error || new Error('Document unavailable')
+      window.location.assign(data.signedUrl)
+    } catch {
+      window.alert('Unable to open the document. Please try again.')
+    }
+  }
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" style={{
-      border: '1px solid var(--border)', borderRadius: 10, padding: 16,
-      display: 'flex', flexDirection: 'column', gap: 8, cursor: 'pointer', background: 'var(--bg)',
-      textDecoration: 'none', color: 'var(--text)', transition: 'border-color 0.15s'
-    }}
-      onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--primary)'}
-      onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border)'}
-    >
-      {url.match(/\.(jpg|jpeg|png|webp|gif)$/i) ? (
-        <img src={url} alt={label} style={{ width: '100%', height: 100, objectFit: 'cover', borderRadius: 6 }} />
-      ) : (
-        <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--primary-light)', borderRadius: 6 }}>
-          <FileText size={32} color="var(--primary)" />
-        </div>
-      )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{label}</span>
-        <ExternalLink size={12} color="var(--muted)" />
-      </div>
-    </a>
+    <button type="button" className="btn btn-outline" onClick={openDocument}>
+      <FileText size={18} /> {label} <ExternalLink size={12} />
+    </button>
   )
 }
 
 function CredentialsModal({ data, onClose }) {
   const [copied, setCopied] = useState(false)
-  const copyAll = () => {
+  const copyAll = async () => {
     const text = `Service Provider Credentials\nService Provider Code: ${data.driverCode}\nEmail: ${data.email}\nPassword: ${data.tempPassword}`
-    navigator.clipboard?.writeText(text)
+    try { await navigator.clipboard.writeText(text) } catch { return }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -181,7 +177,7 @@ export function ApplicationDetailPage({ officer }) {
     setError('')
     try {
       const { data, error } = await supabase.functions.invoke('approve-driver', {
-        body: { applicationId: id, approvedBy: officer?.email ?? 'Officer' }
+        body: { applicationId: id }
       });
       
       if (error) {
@@ -337,3 +333,4 @@ export function ApplicationDetailPage({ officer }) {
     </div>
   )
 }
+

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, createContext, useContext } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom'
+import React, { useState, useEffect, createContext } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, NavLink } from 'react-router-dom'
 import { supabase } from './supabase/client'
-import { LayoutDashboard, Users, LogOut, FileText, Menu, X, Globe } from 'lucide-react'
+import { isOfficer } from './auth/officer'
+import { LayoutDashboard, LogOut, FileText, Globe } from 'lucide-react'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
 import './index.css'
 
@@ -29,7 +30,6 @@ function LanguageToggle({ className = '' }) {
 }
 
 function Sidebar({ officer, onLogout }) {
-  const nav = useNavigate()
   const initials = officer?.email?.slice(0, 2).toUpperCase() ?? 'OF'
 
   const links = [
@@ -72,7 +72,6 @@ function Sidebar({ officer, onLogout }) {
 }
 
 function OfficerLayout({ officer, onLogout }) {
-  const nav = useNavigate()
   return (
     <div className="layout">
       <Sidebar officer={officer} onLogout={onLogout} />
@@ -93,39 +92,16 @@ export default function App() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    let subscription = null;
-
-    const initAuth = async () => {
-      try {
-        if (!supabase) {
-          throw new Error('Supabase client is null')
-        }
-
-        const { data, error } = await supabase.auth.getSession()
-        if (error) {
-          console.error('Session error:', error)
-        }
-        setOfficer(data?.session?.user ?? null)
-        
-        const { data: subData } = supabase.auth.onAuthStateChange((_event, session) => {
-          setOfficer(session?.user ?? null)
-        })
-        subscription = subData?.subscription
-      } catch (err) {
-        console.error('Failed to initialize auth:', err)
-        setOfficer(null)
-      } finally {
-        setLoading(false)
-      }
+    if (!supabase) {
+      setLoading(false)
+      return
     }
-
-    initAuth()
-
-    return () => {
-      if (subscription) {
-        subscription.unsubscribe()
-      }
-    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user
+      setOfficer(isOfficer(user) ? user : null)
+      setLoading(false)
+    })
+    return () => subscription.unsubscribe()
   }, [])
 
   const handleLogout = async () => {
@@ -160,7 +136,7 @@ export default function App() {
           </div>
           <Routes>
             <Route path="/apply" element={<ApplyPage />} />
-            <Route path="/login" element={!officer ? <LoginPage onLogin={setOfficer} /> : <Navigate to="/dashboard" replace />} />
+            <Route path="/login" element={!officer ? <LoginPage onLogin={user => setOfficer(isOfficer(user) ? user : null)} /> : <Navigate to="/dashboard" replace />} />
             <Route path="/*" element={officer ? <OfficerLayout officer={officer} onLogout={handleLogout} /> : <Navigate to="/login" replace />} />
           </Routes>
         </BrowserRouter>
@@ -168,3 +144,4 @@ export default function App() {
     </LanguageProvider>
   )
 }
+

@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase/client'
 import { useNavigate } from 'react-router-dom'
-import { Search, Filter, ArrowRight, Clock, CheckCircle2, XCircle, FileText } from 'lucide-react'
+import { Search, ArrowRight, Clock, CheckCircle2, XCircle, FileText } from 'lucide-react'
 
 const fmt = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
 function StatusBadge({ status }) {
   const map = {
-    pending:  ['badge-pending',  <Clock size={11} />,       'Pending'],
-    approved: ['badge-approved', <CheckCircle2 size={11} />, 'Approved'],
-    rejected: ['badge-rejected', <XCircle size={11} />,      'Rejected'],
+    pending:  ['badge-pending',  <Clock key="pending" size={11} />,       'Pending'],
+    approved: ['badge-approved', <CheckCircle2 key="approved" size={11} />, 'Approved'],
+    rejected: ['badge-rejected', <XCircle key="rejected" size={11} />,      'Rejected'],
   }
   const [cls, icon, label] = map[status] ?? ['badge-pending', null, status]
   return <span className={`badge ${cls}`}>{icon}{label}</span>
@@ -21,14 +21,18 @@ export function ApplicationsPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    let mounted = true
     const fetch = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('driver_applications')
         .select('id, full_name, email, phone, vehicle_type, application_status, submitted_at, generated_driver_code')
         .order('submitted_at', { ascending: false })
-      setApps(data ?? [])
+      if (!mounted) return
+      setError(error ? 'Unable to load applications. Refresh to retry.' : '')
+      if (!error) setApps(data ?? [])
       setLoading(false)
     }
     fetch()
@@ -37,7 +41,7 @@ export function ApplicationsPage() {
     const ch = supabase.channel('apps-list')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_applications' }, fetch)
       .subscribe()
-    return () => supabase.removeChannel(ch)
+    return () => { mounted = false; supabase.removeChannel(ch) }
   }, [])
 
   const filtered = apps.filter(a => {
@@ -62,6 +66,7 @@ export function ApplicationsPage() {
         </p>
       </div>
 
+      {error && <div role="alert" className="alert alert-error">{error}</div>}
       {/* Filters */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
@@ -145,3 +150,4 @@ export function ApplicationsPage() {
     </div>
   )
 }
+
