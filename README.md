@@ -10,14 +10,66 @@ A web-based administration portal developed during the **CRDT, IIT Delhi interns
 - **Approval and rejection:** officer review, rejection remarks and driver account provisioning through a Supabase Edge Function.
 - **Shared backend:** driver accounts and recruitment records integrate with the PostgreSQL database used by the companion app.
 
-## Workflow
+## System workflow
 
-1. An applicant submits the recruitment form and supporting documents.
-2. An officer signs in, reviews the application and approves or rejects it.
-3. On approval, the backend creates the driver's authentication account, links the driver record and issues login credentials.
-4. The approved driver can use the companion mobile app for waste collection assignments.
+The administration portal manages recruitment; the driver app manages collection operations. Both use the shared Supabase/PostgreSQL backend.
 
-The portal focuses on recruitment and application administration; the driver app handles GPS-based allocation, notifications, navigation, collection proofs and trip history.
+```mermaid
+flowchart TD
+    A["Applicant opens recruitment portal"] --> B["Personal details, licence and vehicle details"]
+    B --> C["Supporting document upload"]
+    C --> D["Submit application"]
+    D --> E["Pending application in PostgreSQL"]
+    C --> S["Supabase Storage"]
+    F["MCD officer signs in"] --> G["Recruitment dashboard and application list"]
+    E --> G
+    G --> H["Review applicant and supporting documents"]
+    S --> H
+    H --> I{"Officer decision"}
+    I -->|Reject| J["Save rejection status and remarks"]
+    I -->|Approve| K["Approval Edge Function"]
+    K --> L["Create Supabase Auth account"]
+    K --> M["Link driver record and mark application approved"]
+    L --> N["Issue driver login credentials"]
+    M --> N
+    N --> O["Driver signs in to companion mobile app"]
+    O --> P["GPS-based assignments, notifications and collection workflow"]
+    P --> Q["Shared Supabase PostgreSQL records"]
+    M --> Q
+```
+
+### Recruitment lifecycle
+
+| Step | Application behavior |
+| --- | --- |
+| Registration | Applicant completes personal, licence, vehicle and supporting-document steps. |
+| Submission | Application is saved with Pending status; documents are stored in Supabase Storage. |
+| Officer review | Officers access the application list, review submitted details and documents, and decide whether to approve or reject. |
+| Approval | The approval Edge Function provisions a driver account and links the driver's record; credentials can be shared privately with the approved driver. |
+| Rejection | The application is marked Rejected and the officer's remarks are recorded. |
+| Driver operations | Approved drivers use the companion driver app for location-based assignments, collection updates and trip history. |
+
+## Frontend screenshots
+
+Screenshots of the existing deployed portal, captured without submitting an application or using real identity documents.
+
+### Officer sign-in
+
+![Officer login](docs/screenshots/officer-login.jpg)
+
+### Driver application — personal information
+
+![Driver registration form](docs/screenshots/registration.jpg)
+
+### Driver application — licence and vehicle details
+
+![Licence and vehicle details form](docs/screenshots/licence.jpg)
+
+### Driver application — supporting documents
+
+![Supporting documents upload form](docs/screenshots/documents.jpg)
+
+The officer dashboard and application review pages require authorized access. Public screenshots intentionally exclude private applicant records.
 
 ## Technology stack
 
